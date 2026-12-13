@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     environment: release
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +68,14 @@ jobs:
           restore-keys: |
             an758x-dl-${{ matrix.target }}-
 
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: an758x-ccache-${{ matrix.target }}-${{ github.sha }}
+          restore-keys: |
+            an758x-ccache-${{ matrix.target }}-
+
       - name: Install feeds
         run: |
           ./scripts/feeds update -a
@@ -84,13 +94,24 @@ jobs:
       - name: Configure ${{ matrix.target }}
         run: |
           cp "configs/${{ matrix.target }}.config" .config
+          # Speed up CI: ccache (cached above) + mold linker.
+          # CCACHE is guarded by "if DEVEL", so DEVEL must be enabled first.
+          echo "CONFIG_DEVEL=y" >> .config
+          echo "CONFIG_CCACHE=y" >> .config
+          echo "CONFIG_USE_MOLD=y" >> .config
           make defconfig
+          ccache -M 3G
+          ccache -z
 
       - name: Download sources
         run: make download -j"$(nproc)"
 
       - name: Build ${{ matrix.target }}
         run: make -j"$(nproc)"
+
+      - name: ccache statistics
+        if: always()
+        run: ccache -s
 
       - name: Collect ${{ matrix.target }} files
         run: |
