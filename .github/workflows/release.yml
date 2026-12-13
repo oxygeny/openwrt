@@ -174,7 +174,9 @@ jobs:
 
       - name: Create GitHub release
         env:
-          GH_TOKEN: ${{ github.token }}
+          # Prefer a PAT (RELEASE_TOKEN) if provided; it is not capped by the
+          # repo "Workflow permissions" setting. Fall back to GITHUB_TOKEN.
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
